@@ -196,6 +196,10 @@ int Bytemap_SetBytes (lua_State * L)
 
 				if (opts.mWidth != 0)
 				{
+					// Reloadable: the edit must survive the next upload, so keep the pixels from now on. This
+					// waits until the call is known to be valid and to write something.
+					bmap->DropSource();
+
 					// If the component counts match, we only care what region we want from
 					// the bytemap. This is easy when the full rect is requested: blast all
 					// bytes into it.

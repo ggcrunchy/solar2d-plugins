@@ -102,9 +102,32 @@
 -- <br/><br/>
 -- Using this is an error on non-desktop platforms.
 -- * **is\_non\_external**: As per @{newTexture}.
+-- * **reloadable**: If true (**"rgba"** format only), the bytemap keeps the encoded file contents instead of the
+-- decoded pixels. The pixels are decoded whenever Solar2D asks for them (the first upload, or again after a lost
+-- graphics context, e.g. when an Android app resumes) and freed once that is done, so in between only the compressed
+-- image stays in memory.
+-- <br/><br/>
+-- Writing pixels with @{Bytemap:SetBytes}, binding a blob with @{Bytemap:BindBlob}, or calling **PremultiplyAlpha**
+-- turns it back into an ordinary bytemap that keeps its pixels, so edits are not lost. A call that fails or writes
+-- nothing leaves it reloadable. Anything else that reads the pixels, such as @{Bytemap:GetBytes} or
+-- [graphics.newOutline](https://docs.coronalabs.com/api/library/graphics/newOutline.html), decodes them again each
+-- time. See also @{Bytemap:Deallocate} and @{getReloadCount}.
 -- * **TODO**: A premultiply flag is under consideration.
 -- @function loadTexture
 -- @treturn ?|Bytemap|nil The new bytemap, or **nil** on error.
+
+--- Get how many times **reloadable** bytemaps have decoded their file contents again.
+--
+-- A decode is counted each time pixels are needed after an earlier upload freed them, cf. @{loadTexture}.
+-- The counts are shared by all bytemaps and only go up. The first should stay low in normal use, rising when Solar2D
+-- re-uploads textures, e.g. after a lost graphics context on Android. A count that keeps climbing suggests textures
+-- are being re-uploaded every frame or every screen.
+-- <br/><br/>
+-- A decode fails if the file contents can no longer be decoded at the original size, e.g. when memory runs out. The
+-- texture then draws transparent until its next upload, and an error is logged.
+-- @function getReloadCount
+-- @treturn uint Number of successful decodes so far.
+-- @treturn uint Number of failed decodes so far.
 
 --- Bind a [memory blob](https://ggcrunchy.github.io/corona-plugin-docs/DOCS/MemoryBlob/api.html) to the bytemap,
 -- making it the data source.
@@ -135,6 +158,10 @@
 --
 -- This is a convenience method that performs `self:BindBlob(dummy)`, where _dummy_ is a (lazily created) zero-length,
 -- fixed-size blob. See @{Bytemap:BindBlob} for details.
+--
+-- For a **reloadable** bytemap (cf. @{loadTexture}), this instead frees any decoded pixels it still holds, and the next
+-- upload decodes them again from the stored file contents, so the texture still draws correctly. Pixels still waiting
+-- for their first upload are kept, since that upload frees them anyway.
 -- @function Bytemap:Deallocate
 -- @treturn ?|MemoryBlob|nil Previously bound blob, or **nil** if none was bound.
 

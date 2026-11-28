@@ -33,6 +33,10 @@ int Bytemap_BindBlob (lua_State * L)
 
 	if (bmap)
 	{
+		// A bound blob replaces a reloadable source (no need to decode pixels it would discard). Without a blob
+		// there is nothing to do for a reloadable bytemap, since binding a blob earlier would have dropped its source.
+		if (BlobXS::IsBlob(L, 2)) bmap->DropSource(false);
+
 		int old_ref = bmap->mBlobRef;
 
 		// If a blob is provided, register it. If no blob was already bound, the bytemap
@@ -41,7 +45,7 @@ int Bytemap_BindBlob (lua_State * L)
 		{
 			lua_settop(L, 2);	// bmap, blob
 
-			if (old_ref == LUA_NOREF) bmap->mBytes.clear();
+			if (old_ref == LUA_NOREF) Bytemap::FreeBytes(bmap->mBytes);
 
 			bmap->mBlobRef = lua_ref(L, 1);	// bmap; registry = { ..., [ref] = blob }
 		}
@@ -76,6 +80,15 @@ int Bytemap_BindBlob (lua_State * L)
 int Bytemap_Deallocate (lua_State * L)
 {
 	Bytemap * bmap = LuaXS::DualUD<Bytemap>(L, 1, BYTEMAP_NAME);
+
+	if (bmap && bmap->HasSource())
+	{
+		// Reloadable: pixels are only held around an upload, and ResolveMemory() frees them after it. Pixels
+		// still waiting for their first upload (mTemp) are kept, or they would just be decoded again at first draw.
+		if (!bmap->mTemp) Bytemap::FreeBytes(bmap->mBytes);
+
+		return LuaXS::PushArgAndReturn(L, LuaXS::Nil{});// bmap, nil
+	}
 
 	if (bmap)
 	{
